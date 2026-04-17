@@ -1,7 +1,33 @@
+# Virtual environment
 venv/
+
+# Python cache
 __pycache__/
 *.pyc
-*.pth
-.DS_Store
+*.pyo
 *.egg-info/
+
+# Jupyter
 .ipynb_checkpoints/
+model.ipynb
+
+# Model checkpoints
+*.pth
+
+# macOS
+.DS_Store
+
+# Dataset (large — provide locally or via shared storage)
+Treescape_Project/
+*.zip
+
+# Generated index files (created by preprocessing)
+train_index.csv
+val_index.csv
+train_leaf_index.csv
+val_leaf_index.csv
+train_leaf_index_subsampled.csv
+val_leaf_index_subsampled.csv
+
+# Generated outputs
+error_analysis.png

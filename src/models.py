@@ -52,19 +52,41 @@ class LightweightSR(nn.Module):
 
 class LearnableProjection(nn.Module):
     """
-    Statistical Alignment Block.
-    Maps Thermal data into RGB distribution using learnable mean and variance.
+    Learnable domain bridge: maps single-channel thermal to 3-channel
+    pseudo-RGB space using a learned spatial transformation, followed
+    by adaptive instance normalization to align statistics with the
+    RGB backbone's expected input distribution.
     """
     def __init__(self):
-        super(LearnableProjection, self).__init__()
-        self.mu_target = nn.Parameter(torch.zeros(1, 3, 1, 1))
-        self.sigma_target = nn.Parameter(torch.ones(1, 3, 1, 1))
+        super().__init__()
+
+        # Step 1: Learn a spatial transformation from 1ch → 3ch.
+        # A 3x3 conv here allows the network to learn local texture
+        # synthesis — not just per-pixel scaling.
+        self.channel_expand = nn.Sequential(
+            nn.Conv2d(1, 16, kernel_size=3, padding=1),
+            nn.GELU(),
+            nn.Conv2d(16, 3, kernel_size=3, padding=1),
+        )
+
+        # Step 2: Learnable affine parameters for instance normalization.
+        # Initialized to ImageNet mean/std as a sensible prior for the
+        # MobileNetV3 backbone.
+        self.mu_target = nn.Parameter(torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
+        self.sigma_target = nn.Parameter(torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
         self.eps = 1e-6
 
     def forward(self, x_thermal):
-        mu_th = x_thermal.mean(dim=[2, 3], keepdim=True)
-        sigma_th = x_thermal.std(dim=[2, 3], keepdim=True)
-        x_normalized = (x_thermal - mu_th) / (sigma_th + self.eps)
+        # (B, 1, H, W) → (B, 3, H, W) with learned spatial features
+        x = self.channel_expand(x_thermal)
+
+        # Instance normalize the 3-channel output
+        mu = x.mean(dim=[2, 3], keepdim=True)
+        sigma = x.std(dim=[2, 3], keepdim=True)
+        x_normalized = (x - mu) / (sigma + self.eps)
+
+        # Re-scale toward ImageNet statistics (learnable,
+        # initialized to ImageNet mean/std as a sensible prior)
         return x_normalized * self.sigma_target + self.mu_target
 
 class SimpleBiFPN(nn.Module):

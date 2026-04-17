@@ -97,7 +97,7 @@ def main():
 
     # 3. Setup Data Loaders
     print(f"Loading data from {train_csv}...")
-    train_loader = get_dataloader(train_csv, DATA_DIR, batch_size=args.batch_size, is_train=True)
+    train_loader = get_dataloader(train_csv, DATA_DIR, batch_size=args.batch_size, is_train=True, use_sampler=(args.mode == "joint"))
     val_loader = get_dataloader(val_csv, DATA_DIR, batch_size=args.batch_size, is_train=False, shuffle=False)
 
     # 4. Initialize Model
@@ -113,9 +113,13 @@ def main():
         except Exception as e:
             print(f"Warning: Could not load pre-trained weights: {e}")
 
-    # 6. Setup Optimizer and Loss
+    # 6. Setup Optimizer, Loss, and Scheduler
     optimizer = optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
+    # Cosine decay: large steps early, tiny steps at the end to fine-tune
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
+    
     criterion_species = nn.CrossEntropyLoss()
+    # Plain CrossEntropyLoss — balanced by the WeightedRandomSampler in the dataloader
     criterion_health = nn.CrossEntropyLoss()
 
     best_val_acc = 0.0
@@ -140,6 +144,12 @@ def main():
             best_val_acc = current_metric
             torch.save(model.state_dict(), output_path)
             print(f"🌟 Saved New Best Model to {output_path}")
+
+        # Step cosine scheduler at end of each epoch
+        scheduler.step()
+        current_lr = scheduler.get_last_lr()[0]
+        print(f"Epoch {epoch+1} finished. Current LR: {current_lr:.6f}\n")
+
 
     print(f"Training finished. Best Model saved at {output_path}")
 
