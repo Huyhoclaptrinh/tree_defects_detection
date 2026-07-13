@@ -21,8 +21,16 @@ def run_inference():
     # 2. Load Model
     model = TreescapeFullModel(num_species=NUM_SPECIES, num_health=NUM_HEALTH).to(DEVICE)
     if os.path.exists(BEST_MODEL_PATH):
-        model.load_state_dict(torch.load(BEST_MODEL_PATH, map_location=DEVICE))
+        # strict=False so an older checkpoint still loads when the architecture
+        # has since gained layers (those are left randomly initialized).
+        missing, unexpected = model.load_state_dict(
+            torch.load(BEST_MODEL_PATH, map_location=DEVICE), strict=False
+        )
         print(f"Loaded weights from {BEST_MODEL_PATH}")
+        if missing:
+            print(f"  ⚠️  Randomly-initialized (not in checkpoint): {missing}")
+        if unexpected:
+            print(f"  ⚠️  Ignored unexpected keys: {unexpected}")
     else:
         print(f"Warning: {BEST_MODEL_PATH} not found. Running with random weights.")
 

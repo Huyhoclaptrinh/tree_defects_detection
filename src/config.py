@@ -13,6 +13,13 @@ VAL_CSV = os.path.join(BASE_DIR, "val_index.csv")
 LEAF_TRAIN_CSV = os.path.join(BASE_DIR, "train_leaf_index.csv")
 LEAF_VAL_CSV = os.path.join(BASE_DIR, "val_leaf_index.csv")
 
+# FAW maize thermal+RGB dataset (Figshare 10.6084/m9.figshare.28388018, CC BY 4.0).
+# Real thermal imagery with a Healthy/FAW-infested health label — used to
+# strengthen the thermal→health pathway that the tree data barely covers.
+FAW_DIR = os.path.join(DATA_DIR, "FAW_Maize")
+FAW_TRAIN_CSV = os.path.join(BASE_DIR, "train_faw_index.csv")
+FAW_VAL_CSV = os.path.join(BASE_DIR, "val_faw_index.csv")
+
 # Model checkpoints
 BEST_MODEL_PATH = os.path.join(BASE_DIR, "treescape_best_model.pth")
 PRETRAINED_LEAF_MODEL_PATH = os.path.join(BASE_DIR, "leaf_health_pretrainer_best_model.pth")
@@ -22,6 +29,18 @@ BATCH_SIZE = 16
 LEARNING_RATE = 1e-4
 WEIGHT_DECAY = 1e-4
 EPOCHS = 20
+SEED = 42
+NUM_WORKERS = 4
+
+# Labels below this value are treated as "unknown" and excluded from the loss.
+# Used for species/health annotations we don't have (e.g. Trunk frames with no
+# health assessment, leaf photos whose species ids don't map to tree species).
+IGNORE_LABEL = -1
+
+# Health index (see HEALTH_NAMES: 0 Healthy, 1 Stressed, 2 Diseased) assigned to
+# FAW-infested maize. Pest infestation is biotic damage, mapped to Diseased — it
+# also happens to be the tree data's most under-represented health class.
+FAW_HEALTH_IDX = 2
 
 # Model architecture
 NUM_SPECIES = 4

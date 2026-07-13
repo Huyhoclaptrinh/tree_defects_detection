@@ -26,8 +26,9 @@ train_index.csv
 val_index.csv
 train_leaf_index.csv
 val_leaf_index.csv
-train_leaf_index_subsampled.csv
-val_leaf_index_subsampled.csv
+train_faw_index.csv
+val_faw_index.csv
+*_subsampled.csv
 
 # Generated outputs
 error_analysis.png

@@ -80,7 +80,8 @@ class TreescapeDataset(Dataset):
                 rgb_img = Image.open(rgb_path).convert('RGB')
             else:
                 rgb_img = Image.new('RGB', self.rgb_size, (0, 0, 0))
-        except:
+        except Exception as e:
+            print(f"[data] WARNING: failed to load RGB '{rgb_path}' ({e}) — substituting black image")
             rgb_img = Image.new('RGB', self.rgb_size, (0, 0, 0))
 
         try:
@@ -88,7 +89,8 @@ class TreescapeDataset(Dataset):
                 th_img = Image.open(th_path).convert('L')
             else:
                 th_img = Image.new('L', self.th_size, 0)
-        except:
+        except Exception as e:
+            print(f"[data] WARNING: failed to load thermal '{th_path}' ({e}) — substituting blank thermal")
             th_img = Image.new('L', self.th_size, 0)
 
         # --- APPLY TRANSFORMATIONS ---
@@ -125,8 +127,17 @@ class TreescapeDataset(Dataset):
         return rgb_tensor, th_tensor, species_label, health_label
 
 def get_dataloader(csv_file, root_dir, batch_size=16, is_train=True, shuffle=True, use_sampler=False):
+    from src.config import NUM_WORKERS
     dataset = TreescapeDataset(csv_file, root_dir, is_train=is_train)
-    
+
+    # pin_memory only helps CUDA host->device copies; on MPS/CPU it just warns
+    pin = torch.cuda.is_available()
+    loader_kwargs = dict(
+        num_workers=NUM_WORKERS,
+        pin_memory=pin,
+        persistent_workers=NUM_WORKERS > 0,
+    )
+
     if is_train and use_sampler:
         # --- Weighted Random Sampler ---
         # Computes per-sample weights based on inverse health class frequency.
@@ -136,9 +147,15 @@ def get_dataloader(csv_file, root_dir, batch_size=16, is_train=True, shuffle=Tru
         class_counts = pd.Series(health_labels).value_counts().sort_index()
         # sqrt dampens the overcorrection — still oversample minorities
         # but don't flood batches with Stressed samples at the expense of everything else
-        class_weights = 1.0 / (class_counts.values.astype(float) ** 0.5)
+        # Keyed by label value (labels may be sparse, e.g. include -1 for
+        # "health unknown" species-only samples) — positional indexing would
+        # silently pair labels with the wrong weights.
+        weight_by_label = {
+            label: 1.0 / (count ** 0.5)
+            for label, count in class_counts.items()
+        }
         sample_weights = torch.tensor(
-            [class_weights[label] for label in health_labels], dtype=torch.float32
+            [weight_by_label[label] for label in health_labels], dtype=torch.float32
         )
         sampler = WeightedRandomSampler(
             weights=sample_weights,
@@ -146,8 +163,7 @@ def get_dataloader(csv_file, root_dir, batch_size=16, is_train=True, shuffle=Tru
             replacement=True
         )
         print(f"[Sampler] Health class counts: {class_counts.to_dict()}")
-        print(f"[Sampler] Class weights: {dict(zip(class_counts.index, class_weights.round(4)))}")
-        return DataLoader(dataset, batch_size=batch_size, sampler=sampler, num_workers=4, pin_memory=True)
-    
-    # n_workers = 4 for local Mac M4 performance
-    return DataLoader(dataset, batch_size=batch_size, shuffle=shuffle, num_workers=4, pin_memory=True)
+        print(f"[Sampler] Class weights: { {k: round(v, 4) for k, v in weight_by_label.items()} }")
+        return DataLoader(dataset, batch_size=batch_size, sampler=sampler, **loader_kwargs)
+
+    return DataLoader(dataset, batch_size=batch_size, shuffle=shuffle, **loader_kwargs)
